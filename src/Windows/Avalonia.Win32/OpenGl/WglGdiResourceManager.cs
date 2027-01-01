@@ -75,11 +75,18 @@ internal class WglGdiResourceManager
         while (true)
         {
             s_event.WaitOne();
-            lock (s_queue)
+            // AutoResetEvent.Set() calls from concurrent producers coalesce into a single signal,
+            // so drain the whole queue before waiting again.
+            while (true)
             {
-                if(s_queue.Count == 0)
-                    continue;
-                var job = s_queue.Dequeue();
+                object job;
+                lock (s_queue)
+                {
+                    if (s_queue.Count == 0)
+                        break;
+                    job = s_queue.Dequeue();
+                }
+
                 if (job is GetDCOp getDc)
                     getDc.Result.TrySetResult(UnmanagedMethods.GetDC(getDc.Window));
                 else if (job is ReleaseDCOp releaseDc)
